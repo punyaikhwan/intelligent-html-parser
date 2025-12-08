@@ -1,0 +1,2 @@
+1. Jumlah file latihan kurang banyak, saat ini masih sedikit dan bisa jadi overfit pada data tersebut.
+2. Preprocessing data: bisa jadi firts/second containers tidak repres
