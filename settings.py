@@ -19,17 +19,12 @@ class Settings:
     DEBUG: bool = os.getenv('DEBUG', 'False').lower() in ('true', '1', 'yes', 'on')
     MAX_CONTENT_LENGTH: int = int(os.getenv('MAX_CONTENT_LENGTH', str(16 * 1024 * 1024)))  # 16MB default
     JSON_SORT_KEYS: bool = os.getenv('JSON_SORT_KEYS', 'False').lower() in ('true', '1', 'yes', 'on')
-    
-    # ML Model Settings
-    ML_MODEL_NAME: str = os.getenv('ML_MODEL_NAME', 'models/llm/flan-t5-small-tuned-v1')
-    SIMILARITY_MODEL: str = os.getenv('SIMILARITY_MODEL', 'models/sentence-transformers/all-MiniLM-L6-v2-tuned-v1')
-    SIMILARITY_THRESHOLD: float = float(os.getenv('SIMILARITY_THRESHOLD', '0.6'))
-    MIN_ATTRIBUTES: int = int(os.getenv('MIN_ATTRIBUTES', '2'))
-    
-    # Hugging Face Settings
-    HF_HUB_DISABLE_SYMLINKS_WARNING: bool = os.getenv('HF_HUB_DISABLE_SYMLINKS_WARNING', 'True').lower() in ('true', '1', 'yes', 'on')
-    HUGGINGFACE_HUB_CACHE: Optional[str] = os.getenv('HUGGINGFACE_HUB_CACHE')
-    TRANSFORMERS_CACHE: Optional[str] = os.getenv('TRANSFORMERS_CACHE')
+
+    # OpenAI API Settings
+    OPENAI_API_KEY: Optional[str] = os.getenv('OPENAI_API_KEY')
+    OPENAI_MODEL: str = os.getenv('OPENAI_MODEL', 'gpt-3.5-turbo')
+    OPENAI_MAX_TOKENS: int = int(os.getenv('OPENAI_MAX_TOKENS', '1000'))
+    OPENAI_TEMPERATURE: float = float(os.getenv('OPENAI_TEMPERATURE', '0.1'))
     
     # Performance Settings
     TORCH_NUM_THREADS: Optional[int] = int(os.getenv('TORCH_NUM_THREADS', '0')) if os.getenv('TORCH_NUM_THREADS') else None
@@ -78,10 +73,10 @@ class Settings:
     def get_parser_config(cls) -> dict:
         """Get parser-specific configuration dictionary."""
         return {
-            'ml_model_name': cls.ML_MODEL_NAME,
-            'similarity_model': cls.SIMILARITY_MODEL,
-            'similarity_threshold': cls.SIMILARITY_THRESHOLD,
-            'min_attributes': cls.MIN_ATTRIBUTES,
+            'openai_api_key': cls.OPENAI_API_KEY,
+            'openai_model': cls.OPENAI_MODEL,
+            'openai_max_tokens': cls.OPENAI_MAX_TOKENS,
+            'openai_temperature': cls.OPENAI_TEMPERATURE,
         }
     
     @classmethod
@@ -108,14 +103,14 @@ class Settings:
         if cls.PORT < 1 or cls.PORT > 65535:
             raise ValueError(f"Invalid PORT: {cls.PORT}. Must be between 1 and 65535.")
         
-        if cls.SIMILARITY_THRESHOLD < 0 or cls.SIMILARITY_THRESHOLD > 1:
-            raise ValueError(f"Invalid SIMILARITY_THRESHOLD: {cls.SIMILARITY_THRESHOLD}. Must be between 0 and 1.")
-        
-        if cls.MIN_ATTRIBUTES < 1:
-            raise ValueError(f"Invalid MIN_ATTRIBUTES: {cls.MIN_ATTRIBUTES}. Must be at least 1.")
-        
         if cls.REQUEST_TIMEOUT < 1:
             raise ValueError(f"Invalid REQUEST_TIMEOUT: {cls.REQUEST_TIMEOUT}. Must be at least 1 second.")
+        
+        if cls.OPENAI_TEMPERATURE < 0 or cls.OPENAI_TEMPERATURE > 2:
+            raise ValueError(f"Invalid OPENAI_TEMPERATURE: {cls.OPENAI_TEMPERATURE}. Must be between 0 and 2.")
+        
+        if cls.OPENAI_MAX_TOKENS < 1:
+            raise ValueError(f"Invalid OPENAI_MAX_TOKENS: {cls.OPENAI_MAX_TOKENS}. Must be at least 1.")
         
         return True
 
