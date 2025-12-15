@@ -9,10 +9,10 @@ import os
 
 try:
     from openai import OpenAI
-    OPENAI_AVAILABLE = True
+    LLM_AVAILABLE = True
 except ImportError:
-    OPENAI_AVAILABLE = False
-    logging.warning("OpenAI library not available. LLM fallback will be disabled.")
+    LLM_AVAILABLE = False
+    logging.warning("OpenAI-compatible library not available. LLM fallback will be disabled.")
 
 # Import settings
 try:
@@ -20,14 +20,15 @@ try:
 except ImportError:
     # Fallback configuration if settings.py is not available
     class Settings:
-        OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
-        OPENAI_MODEL = os.getenv('OPENAI_MODEL', 'gpt-3.5-turbo')
-        OPENAI_MAX_TOKENS = int(os.getenv('OPENAI_MAX_TOKENS', '150'))
-        OPENAI_TEMPERATURE = float(os.getenv('OPENAI_TEMPERATURE', '0.1'))
+        QUERY_LLM_BASE_URL = os.getenv('QUERY_LLM_BASE_URL', 'https://api.openai.com/v1')
+        QUERY_LLM_API_KEY = os.getenv('QUERY_LLM_API_KEY')
+        QUERY_LLM_MODEL = os.getenv('QUERY_LLM_MODEL', 'gpt-3.5-turbo')
+        QUERY_LLM_MAX_TOKENS = int(os.getenv('QUERY_LLM_MAX_TOKENS', '150'))
+        QUERY_LLM_TEMPERATURE = float(os.getenv('QUERY_LLM_TEMPERATURE', '0.1'))
 
 
 class LLMQueryParser:
-    """LLM-based query parser using OpenAI API for entity and attribute extraction."""
+    """LLM-based query parser using OpenAI-compatible API for entity and attribute extraction."""
     
     def __init__(self, model_name: str = None):
         logging.info("Initializing LLM Query Parser...")
@@ -35,30 +36,31 @@ class LLMQueryParser:
         Initialize the LLM query parser.
         
         Args:
-            model_name: OpenAI model name (defaults to value from settings)
+            model_name: LLM model name (defaults to value from settings)
         """
-        self.model_name = model_name or Settings.OPENAI_MODEL
-        self.api_key = Settings.OPENAI_API_KEY
+        self.model_name = model_name or Settings.QUERY_LLM_MODEL
+        self.api_key = Settings.QUERY_LLM_API_KEY
+        self.base_url = Settings.QUERY_LLM_BASE_URL
         self.client = None
         self._available = False
         
-        if OPENAI_AVAILABLE and self.api_key:
-            logging.info("Setting up OpenAI client for LLM query parser.")
-            self._setup_openai()
+        if LLM_AVAILABLE and self.api_key:
+            logging.info("Setting up OpenAI-compatible client for LLM query parser.")
+            self._setup_llm_client()
     
-    def _setup_openai(self):
-        """Setup OpenAI client."""
+    def _setup_llm_client(self):
+        """Setup OpenAI-compatible client."""
         try:
-            self.client = OpenAI(api_key=self.api_key)
+            self.client = OpenAI(api_key=self.api_key, base_url=self.base_url)
             self._available = True
-            logging.info("OpenAI client configured successfully.")
+            logging.info(f"OpenAI-compatible client configured successfully for {self.base_url}")
         except Exception as e:
-            logging.error(f"Failed to setup OpenAI client: {e}")
+            logging.error(f"Failed to setup OpenAI-compatible client: {e}")
             self._available = False
     
     def is_available(self) -> bool:
         """Check if the LLM parser is available and configured."""
-        return OPENAI_AVAILABLE and self._available and self.client is not None
+        return LLM_AVAILABLE and self._available and self.client is not None
     
     def parse_query(self, query: str) -> Tuple[Optional[str], List[str], Dict[str, int]]:
         """
@@ -91,21 +93,25 @@ class LLMQueryParser:
     
     def _create_prompt(self, query: str) -> str:
         """Create a prompt for entity and attribute extraction."""
-        prompt = f"""Extract the main entity (singular noun) and its attributes/properties from the following query.
+        prompt = f"""Extract the main entity (singular noun) and its attributes/properties.
 
-Query: "{query}"
-
-Please respond in JSON format with exactly this structure:
+Query: "Get the job's title, company, and location"
+Answer:
 {{
-    "entity": "main_entity_name",
-    "attributes": ["attribute1", "attribute2", "attribute3"]
+    "entity": "job",
+    "attributes": ["title", "company", "location"]
 }}
 
-Rules:
-- Entity should be a single, lowercase noun (e.g., "book", "job", "product")
-- Attributes should be lowercase property names (e.g., "title", "price", "author")
-- Include all relevant attributes mentioned or implied in the query
-- If no specific attributes are mentioned, infer common ones for that entity type"""
+Query: "Show me the product name, price, and availability"
+Answer:
+{{
+    "entity": "product",
+    "attributes": ["name", "price", "availability"]
+}}
+
+Query: "{query}"
+Answer:
+"""
         return prompt
     
     def _generate_response(self, prompt: str) -> Tuple[str, Dict[str, int]]:
@@ -127,8 +133,8 @@ Rules:
                         "content": prompt
                     }
                 ],
-                max_tokens=Settings.OPENAI_MAX_TOKENS,
-                temperature=Settings.OPENAI_TEMPERATURE
+                max_tokens=Settings.QUERY_LLM_MAX_TOKENS,
+                temperature=Settings.QUERY_LLM_TEMPERATURE
             )
             
             response_text = response.choices[0].message.content.strip()
@@ -142,7 +148,7 @@ Rules:
             return response_text, token_usage
             
         except Exception as e:
-            logging.error(f"OpenAI API call failed: {e}")
+            logging.error(f"LLM API call failed: {e}")
             raise e
 
     def _parse_response(self, response_text: str) -> Tuple[str, List[str]]:

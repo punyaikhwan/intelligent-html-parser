@@ -1,5 +1,5 @@
 """
-ML-based query parser using OpenAI API.
+ML-based query parser using OpenAI-compatible API.
 """
 import logging
 import json
@@ -15,10 +15,10 @@ from utils.html_utils import HTMLUtils
 
 try:
     from openai import OpenAI
-    OPENAI_AVAILABLE = True
+    LLM_AVAILABLE = True
 except ImportError:
-    OPENAI_AVAILABLE = False
-    logging.error("OpenAI library not available. ML parser can't be performed.")
+    LLM_AVAILABLE = False
+    logging.error("OpenAI-compatible library not available. ML parser can't be performed.")
 
 
 # Import settings
@@ -27,44 +27,46 @@ try:
 except ImportError:
     # Fallback configuration if settings.py is not available
     class Settings:
-        OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
-        OPENAI_MODEL = os.getenv('OPENAI_MODEL', 'gpt-3.5-turbo')
-        OPENAI_MAX_TOKENS = int(os.getenv('OPENAI_MAX_TOKENS', '150'))
-        OPENAI_TEMPERATURE = float(os.getenv('OPENAI_TEMPERATURE', '0.1'))
+        HTML_LLM_BASE_URL = os.getenv('HTML_LLM_BASE_URL', 'https://api.openai.com/v1')
+        HTML_LLM_API_KEY = os.getenv('HTML_LLM_API_KEY')
+        HTML_LLM_MODEL = os.getenv('HTML_LLM_MODEL', 'gpt-3.5-turbo')
+        HTML_LLM_MAX_TOKENS = int(os.getenv('HTML_LLM_MAX_TOKENS', '150'))
+        HTML_LLM_TEMPERATURE = float(os.getenv('HTML_LLM_TEMPERATURE', '0.1'))
 
 class LLMHTMLParser:
-    """ML-based html parser using OpenAI API for entity and attribute extraction."""
+    """ML-based html parser using OpenAI-compatible API for entity and attribute extraction."""
     
     def __init__(self, model_name: str = None):
         """
         Initialize the ML html parser.
         
         Args:
-            model_name: OpenAI model name (e.g., "gpt-3.5-turbo", "gpt-4")
+            model_name: LLM model name (e.g., "gpt-3.5-turbo", "gpt-4", "llama3.2")
         """
-        self.model_name = model_name or Settings.OPENAI_MODEL
-        self.api_key = Settings.OPENAI_API_KEY
+        self.model_name = model_name or Settings.HTML_LLM_MODEL
+        self.api_key = Settings.HTML_LLM_API_KEY
+        self.base_url = Settings.HTML_LLM_BASE_URL
         self._available = False
         self.html_utils = HTMLUtils()
         self.client = None
         
-        if OPENAI_AVAILABLE and self.api_key:
-            logging.info("Setting up OpenAI client for ML HTML parser.")
-            self._setup_openai()
+        if LLM_AVAILABLE and self.api_key:
+            logging.info("Setting up OpenAI-compatible client for ML HTML parser.")
+            self._setup_llm_client()
     
-    def _setup_openai(self):
-        """Setup OpenAI client."""
+    def _setup_llm_client(self):
+        """Setup OpenAI-compatible client."""
         try:
-            self.client = OpenAI(api_key=self.api_key)
+            self.client = OpenAI(api_key=self.api_key, base_url=self.base_url)
             self._available = True
-            logging.info("OpenAI client configured successfully.")
+            logging.info(f"OpenAI-compatible client configured successfully for {self.base_url}")
         except Exception as e:
-            logging.error(f"Failed to setup OpenAI client: {e}")
+            logging.error(f"Failed to setup OpenAI-compatible client: {e}")
             self._available = False
     
     def is_available(self) -> bool:
         """Check if the LLM parser is available and configured."""
-        return OPENAI_AVAILABLE and self._available and self.api_key is not None
+        return LLM_AVAILABLE and self._available and self.api_key is not None
 
     def parse_html(self, html: str, query: str, attributes: List[str]) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
         """
@@ -105,7 +107,7 @@ class LLMHTMLParser:
             if results and len(results) > 0:
                 return results, total_token_usage
                 
-            likely_results, likely_token_usage = self._parse_html_from_likely_containers(soup, query)
+            likely_results, likely_token_usage = self._parse_html_from_likely_containers(soup, query, attributes)
             total_token_usage["input"] += likely_token_usage["input"]
             total_token_usage["output"] += likely_token_usage["output"]
             
@@ -232,7 +234,7 @@ class LLMHTMLParser:
             
         return results, total_token_usage
 
-    def _parse_html_from_likely_containers(self, soup: BeautifulSoup, query: str) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
+    def _parse_html_from_likely_containers(self, soup: BeautifulSoup, query: str, attributes: List[str]) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
         total_token_usage = {"input": 0, "output": 0}
         
         containers = self.html_utils.find_likely_entity_container(soup)
@@ -244,7 +246,7 @@ class LLMHTMLParser:
             results = []
             for container in containers:
                 logging.info(f"===============Extracting attributes from container ==================\n{str(container)}")
-                extracted_attrs, confidence, token_usage = self._extract_attributes_from_container(container, query)
+                extracted_attrs, confidence, token_usage = self._extract_attributes_from_container(container, query, attributes)
                 total_token_usage["input"] += token_usage["input"]
                 total_token_usage["output"] += token_usage["output"]
                 logging.info(f"Extracted attributes from container: {extracted_attrs}")
@@ -283,7 +285,7 @@ class LLMHTMLParser:
             total_attributes_found = 0
             for i in range(min(2, len(containers))):
                 container = containers[i]
-                extracted_attrs, confidence, token_usage = self._extract_attributes_from_container(container, query)
+                extracted_attrs, confidence, token_usage = self._extract_attributes_from_container(container, query, attributes)
                 # Accumulate token usage from evaluation calls
                 evaluation_token_usage["input"] += token_usage["input"]
                 evaluation_token_usage["output"] += token_usage["output"]
@@ -366,7 +368,7 @@ class LLMHTMLParser:
         )
         return top_groups[0][0] if top_groups else -1
 
-    def _extract_attributes_from_container(self, sub_html: str, query: str) -> Tuple[Dict[str, Any], float, Dict[str, int]]:
+    def _extract_attributes_from_container(self, sub_html: str, query: str, attributes: List[str]) -> Tuple[Dict[str, Any], float, Dict[str, int]]:
         """
         Parse html string based on query.
         
@@ -382,7 +384,7 @@ class LLMHTMLParser:
 
         try:
             # Create a prompt for attribute extraction
-            prompt = self._create_html_parser_prompt(sub_html, query)
+            prompt = self._create_html_parser_prompt(sub_html, attributes)
             results, confidence, token_usage = self._generate_response(prompt)
             logging.info(f"Extracted attributes: {results} with confidence: {confidence}")
             parsed_results = self._parse_response(results)
@@ -394,15 +396,14 @@ class LLMHTMLParser:
             logging.error(f"Error in ML query parsing: {e}")
             return {}, 0.0, {"input": 0, "output": 0}
 
-    def _create_html_parser_prompt(self, html: str, query: str) -> str:
+    def _create_html_parser_prompt(self, html: str, attributes: List[str]) -> str:
         """Create a prompt for HTML parsing."""
-        prompt = f"""
-You are an expert HTML parser. Analyze the following HTML content and extract the requested information based on the query.
+        prompt = f"""Analyze the following HTML content and extract the requested attributes.
 
 HTML Content:
 {html}
 
-Query: {query}
+Attributes: {", ".join(attributes)}
 
 Instructions:
 1. Extract all relevant attributes and their values from the HTML
@@ -412,6 +413,14 @@ Instructions:
 5. If multiple similar entities exist, focus on the most relevant one
 
 Return only the JSON response without additional text or explanations.
+
+Example Response:
+{{
+    "attribute1": "value1",
+    "attribute2": "value2",
+    "attribute3": null
+}}
+
 """
         return prompt
     
@@ -460,7 +469,7 @@ Return only the JSON response without additional text or explanations.
             return content, confidence, token_usage
             
         except Exception as e:
-            logging.error(f"Error calling OpenAI API: {e}")
+            logging.error(f"Error calling LLM API: {e}")
             return "", 0.0, {"input": 0, "output": 0}
 
     def _is_valid_json_response(self, response: str) -> bool:

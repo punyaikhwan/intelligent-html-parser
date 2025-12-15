@@ -20,11 +20,19 @@ class Settings:
     MAX_CONTENT_LENGTH: int = int(os.getenv('MAX_CONTENT_LENGTH', str(16 * 1024 * 1024)))  # 16MB default
     JSON_SORT_KEYS: bool = os.getenv('JSON_SORT_KEYS', 'False').lower() in ('true', '1', 'yes', 'on')
 
-    # OpenAI API Settings
-    OPENAI_API_KEY: Optional[str] = os.getenv('OPENAI_API_KEY')
-    OPENAI_MODEL: str = os.getenv('OPENAI_MODEL', 'gpt-3.5-turbo')
-    OPENAI_MAX_TOKENS: int = int(os.getenv('OPENAI_MAX_TOKENS', '1000'))
-    OPENAI_TEMPERATURE: float = float(os.getenv('OPENAI_TEMPERATURE', '0.1'))
+    # HTML Parser LLM API Settings (OpenAI-compatible)
+    HTML_LLM_BASE_URL: str = os.getenv('HTML_LLM_BASE_URL', os.getenv('LLM_BASE_URL', 'https://api.openai.com/v1'))
+    HTML_LLM_API_KEY: Optional[str] = os.getenv('HTML_LLM_API_KEY', os.getenv('LLM_API_KEY'))
+    HTML_LLM_MODEL: str = os.getenv('HTML_LLM_MODEL', os.getenv('LLM_MODEL', 'gpt-3.5-turbo'))
+    HTML_LLM_MAX_TOKENS: int = int(os.getenv('HTML_LLM_MAX_TOKENS', os.getenv('LLM_MAX_TOKENS', '1000')))
+    HTML_LLM_TEMPERATURE: float = float(os.getenv('HTML_LLM_TEMPERATURE', os.getenv('LLM_TEMPERATURE', '0.1')))
+    
+    # Query Parser LLM API Settings (OpenAI-compatible)
+    QUERY_LLM_BASE_URL: str = os.getenv('QUERY_LLM_BASE_URL', os.getenv('LLM_BASE_URL', 'https://api.openai.com/v1'))
+    QUERY_LLM_API_KEY: Optional[str] = os.getenv('QUERY_LLM_API_KEY', os.getenv('LLM_API_KEY'))
+    QUERY_LLM_MODEL: str = os.getenv('QUERY_LLM_MODEL', os.getenv('LLM_MODEL', 'gpt-4-turbo'))
+    QUERY_LLM_MAX_TOKENS: int = int(os.getenv('QUERY_LLM_MAX_TOKENS', os.getenv('LLM_MAX_TOKENS', '1000')))
+    QUERY_LLM_TEMPERATURE: float = float(os.getenv('QUERY_LLM_TEMPERATURE', os.getenv('LLM_TEMPERATURE', '0.0')))
     
     # Performance Settings
     TORCH_NUM_THREADS: Optional[int] = int(os.getenv('TORCH_NUM_THREADS', '0')) if os.getenv('TORCH_NUM_THREADS') else None
@@ -70,14 +78,32 @@ class Settings:
         }
     
     @classmethod
-    def get_parser_config(cls) -> dict:
-        """Get parser-specific configuration dictionary."""
+    def get_html_parser_config(cls) -> dict:
+        """Get HTML parser-specific configuration dictionary."""
         return {
-            'openai_api_key': cls.OPENAI_API_KEY,
-            'openai_model': cls.OPENAI_MODEL,
-            'openai_max_tokens': cls.OPENAI_MAX_TOKENS,
-            'openai_temperature': cls.OPENAI_TEMPERATURE,
+            'llm_base_url': cls.HTML_LLM_BASE_URL,
+            'llm_api_key': cls.HTML_LLM_API_KEY,
+            'llm_model': cls.HTML_LLM_MODEL,
+            'llm_max_tokens': cls.HTML_LLM_MAX_TOKENS,
+            'llm_temperature': cls.HTML_LLM_TEMPERATURE,
         }
+    
+    @classmethod
+    def get_query_parser_config(cls) -> dict:
+        """Get Query parser-specific configuration dictionary."""
+        return {
+            'llm_base_url': cls.QUERY_LLM_BASE_URL,
+            'llm_api_key': cls.QUERY_LLM_API_KEY,
+            'llm_model': cls.QUERY_LLM_MODEL,
+            'llm_max_tokens': cls.QUERY_LLM_MAX_TOKENS,
+            'llm_temperature': cls.QUERY_LLM_TEMPERATURE,
+        }
+    
+    @classmethod
+    def get_parser_config(cls) -> dict:
+        """Get parser-specific configuration dictionary (deprecated - use specific parser configs)."""
+        # For backwards compatibility, return HTML parser config
+        return cls.get_html_parser_config()
     
     @classmethod
     def get_logging_config(cls) -> dict:
@@ -106,11 +132,19 @@ class Settings:
         if cls.REQUEST_TIMEOUT < 1:
             raise ValueError(f"Invalid REQUEST_TIMEOUT: {cls.REQUEST_TIMEOUT}. Must be at least 1 second.")
         
-        if cls.OPENAI_TEMPERATURE < 0 or cls.OPENAI_TEMPERATURE > 2:
-            raise ValueError(f"Invalid OPENAI_TEMPERATURE: {cls.OPENAI_TEMPERATURE}. Must be between 0 and 2.")
+        # Validate HTML Parser LLM settings
+        if cls.HTML_LLM_TEMPERATURE < 0 or cls.HTML_LLM_TEMPERATURE > 2:
+            raise ValueError(f"Invalid HTML_LLM_TEMPERATURE: {cls.HTML_LLM_TEMPERATURE}. Must be between 0 and 2.")
         
-        if cls.OPENAI_MAX_TOKENS < 1:
-            raise ValueError(f"Invalid OPENAI_MAX_TOKENS: {cls.OPENAI_MAX_TOKENS}. Must be at least 1.")
+        if cls.HTML_LLM_MAX_TOKENS < 1:
+            raise ValueError(f"Invalid HTML_LLM_MAX_TOKENS: {cls.HTML_LLM_MAX_TOKENS}. Must be at least 1.")
+        
+        # Validate Query Parser LLM settings
+        if cls.QUERY_LLM_TEMPERATURE < 0 or cls.QUERY_LLM_TEMPERATURE > 2:
+            raise ValueError(f"Invalid QUERY_LLM_TEMPERATURE: {cls.QUERY_LLM_TEMPERATURE}. Must be between 0 and 2.")
+        
+        if cls.QUERY_LLM_MAX_TOKENS < 1:
+            raise ValueError(f"Invalid QUERY_LLM_MAX_TOKENS: {cls.QUERY_LLM_MAX_TOKENS}. Must be at least 1.")
         
         return True
 
